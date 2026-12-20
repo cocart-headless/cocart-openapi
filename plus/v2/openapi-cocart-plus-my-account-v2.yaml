@@ -4,8 +4,8 @@ info:
   version: 2.0.0
   description: |
     CoCart Plus extends the CoCart REST API v2 with customer account endpoints
-    for the account dashboard, editing account details, downloads, orders and
-    subscriptions.
+    for the account dashboard, editing account details, downloads, saved
+    payment methods, orders and subscriptions.
 
     All endpoints require an authenticated customer, except viewing a single
     order or subscription (which also allow guest access when the billing
@@ -41,7 +41,7 @@ servers:
       description: Your store domain
 tags:
 - name: my-account
-  description: Operations for the customer account dashboard, downloads, orders and subscriptions
+  description: Operations for the customer account dashboard, downloads, saved payment methods, orders and subscriptions
 paths:
   /my-account:
     get:
@@ -201,6 +201,11 @@ paths:
                   type: array
                   items:
                     type: string
+            example:
+              account_first_name: Jo
+              account_last_name: Martin
+              account_display_name: Jo Martin
+              account_email: jo@example.com
       responses:
         '200':
           description: OK.
@@ -402,6 +407,23 @@ paths:
                   type: array
                   items:
                     type: string
+            example:
+              billing:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
+                email: jo@example.com
+                phone: 01 23 45 67 89
+              shipping:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
       responses:
         '200':
           description: OK.
@@ -487,6 +509,23 @@ paths:
                   type: array
                   items:
                     type: string
+            example:
+              billing:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
+                email: jo@example.com
+                phone: 01 23 45 67 89
+              shipping:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
       responses:
         '200':
           description: OK.
@@ -638,6 +677,14 @@ paths:
                   type: array
                   items:
                     type: string
+            example:
+              shipping:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
       responses:
         '200':
           description: OK.
@@ -753,6 +800,438 @@ paths:
                     message: You need to be logged in to view your account.
                     data:
                       status: 401
+  /my-account/payment-methods:
+    get:
+      tags:
+      - my-account
+      summary: Get saved payment methods
+      description: The customer's saved payment methods, for every gateway, as a list. Needs the customer signed in (JWT or Basic Auth); signed out it is `401 cocart_rest_authentication_required`.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedPaymentMethods'
+              example:
+              - object: saved_payment_method
+                id: 42
+                payment_method: authorize_net_cim_credit_card
+                payment_method_title: Credit Card
+                label: Visa ending in 4242 (expires 12/30)
+                type: CC
+                is_default: true
+                expires: 12/2030
+                allowed_actions:
+                - delete
+              - object: saved_payment_method
+                id: 43
+                payment_method: authorize_net_cim_credit_card
+                payment_method_title: Credit Card
+                label: Mastercard ending in 4444 (expires 08/29)
+                type: CC
+                is_default: false
+                expires: 08/2029
+                allowed_actions:
+                - set_default
+                - delete
+        '401':
+          description: 'Not signed in: `cocart_rest_authentication_required`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_rest_authentication_required:
+                  summary: cocart_rest_authentication_required
+                  value:
+                    code: cocart_rest_authentication_required
+                    message: You need to be logged in to view your account.
+                    data:
+                      status: 401
+    post:
+      tags:
+      - my-account
+      summary: Add a payment method
+      description: 'Saves a payment method to the customer''s account without an order, from the same `payment_data` the gateway takes at checkout. Only for gateways with `supports.add_payment_method` in `GET /checkout/payment-methods`. Returns the payment method, with what happened in `result`: `payment_method_added`, `action_required` (e.g. 3D Secure, with what to confirm in `action`), `payment_pending` or `payment_failed` (with the reason in `result.error`; a declined card is not an error). After `action_required`, send the same request again once the customer has confirmed, to finish. Adding another too soon, 20 seconds by default, is `429 cocart_rate_limit_exceeded`, also when the last one failed; finishing after 3D Secure doesn''t count. Needs the customer signed in (JWT or Basic Auth); signed out it is `401 cocart_rest_authentication_required`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payment_method:
+                  description: Payment method (gateway) ID.
+                  type: string
+                payment_data:
+                  description: The new payment method, as the data the gateway reads, the same as at checkout (e.g. the card from the gateway's own SDK).
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      key:
+                        type: string
+                      value:
+                        oneOf:
+                        - type: string
+                        - type: boolean
+                        - type: integer
+                is_default:
+                  description: Whether to make it the customer's default. The customer's first is always their default. Some gateways make every new one the default; the response says what it is.
+                  default: false
+                  type: boolean
+              required:
+              - payment_method
+            examples:
+              authorize_net_cim:
+                summary: WooCommerce Authorize.Net (CIM), with Accept.js
+                description: '`wc-authorize-net-cim-credit-card-payment-nonce` is `opaqueData.dataValue` and `wc-authorize-net-cim-credit-card-payment-descriptor` is `opaqueData.dataDescriptor`, from Authorize.Net''s `Accept.dispatchData()`, run in the customer''s browser with the store''s API Login ID and Public Client Key. The nonce stands in for the card, works once and is valid for 15 minutes. It is not a WordPress nonce, which CoCart doesn''t need. The other fields come from your card form. Send all five fields. Authorize.Net doesn''t return the card''s details, so with only the nonce and descriptor a customer''s first card isn''t saved and the result is `payment_pending`.'
+                value:
+                  payment_method: authorize_net_cim_credit_card
+                  payment_data:
+                  - key: wc-authorize-net-cim-credit-card-payment-nonce
+                    value: eyJjb2RlIjoi...
+                  - key: wc-authorize-net-cim-credit-card-payment-descriptor
+                    value: COMMON.ACCEPT.INAPP.PAYMENT
+                  - key: wc-authorize-net-cim-credit-card-last-four
+                    value: '4242'
+                  - key: wc-authorize-net-cim-credit-card-card-type
+                    value: visa
+                  - key: wc-authorize-net-cim-credit-card-expiry
+                    value: 12/30
+                  is_default: true
+              easy_payment_authorize_net:
+                summary: Payment Gateway for Authorize.net for WooCommerce, with Accept.js
+                description: '`easyauthnet_authorizenet_token` is the payment nonce: `opaqueData.dataValue` from Authorize.Net''s `Accept.dispatchData()`, run in the customer''s browser with the store''s API Login ID and Public Client Key. The nonce stands in for the card, works once and is valid for 15 minutes. It is not a WordPress nonce, which CoCart doesn''t need. The other fields come from your card form.'
+                value:
+                  payment_method: easyauthnet_authorizenet
+                  payment_data:
+                  - key: easyauthnet_authorizenet_token
+                    value: eyJjb2RlIjoi...
+                  - key: easyauthnet_authorizenet_card_last4
+                    value: '4242'
+                  - key: easyauthnet_authorizenet_card_type
+                    value: visa
+                  - key: easyauthnet_authorizenet_card_expiry
+                    value: 12/30
+              stripe:
+                summary: WooCommerce Stripe Gateway
+                value:
+                  payment_method: stripe
+                  payment_data:
+                  - key: wc-stripe-payment-method
+                    value: pm_...
+              woopayments:
+                summary: WooPayments
+                value:
+                  payment_method: woocommerce_payments
+                  payment_data:
+                  - key: wcpay-payment-method
+                    value: pm_...
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedPaymentMethodAdded'
+              examples:
+                payment_method_added:
+                  summary: payment_method_added
+                  value:
+                    object: saved_payment_method
+                    result:
+                      code: payment_method_added
+                      message: Payment method added.
+                      action: null
+                      redirect_url: null
+                      error: null
+                    id: 42
+                    payment_method: authorize_net_cim_credit_card
+                    payment_method_title: Credit Card
+                    label: Visa ending in 4242 (expires 12/30)
+                    type: CC
+                    is_default: true
+                    expires: 12/2030
+                    allowed_actions:
+                    - delete
+                action_required:
+                  summary: action_required
+                  value:
+                    object: saved_payment_method
+                    result:
+                      code: action_required
+                      message: Confirm the payment method to finish adding it.
+                      action:
+                        type: stripe_confirm_payment
+                        data:
+                          client_secret: seti_..._secret_...
+                          intent_type: setup_intent
+                      redirect_url: null
+                      error: null
+                    id: null
+                    payment_method: stripe
+                    payment_method_title: Credit / Debit Card
+                    label: null
+                    type: null
+                    is_default: false
+                    expires: null
+                    allowed_actions: []
+                payment_pending:
+                  summary: payment_pending
+                  value:
+                    object: saved_payment_method
+                    result:
+                      code: payment_pending
+                      message: The payment method has not been confirmed yet. Check your payment methods again shortly.
+                      action: null
+                      redirect_url: null
+                      error: null
+                    id: null
+                    payment_method: stripe
+                    payment_method_title: Credit / Debit Card
+                    label: null
+                    type: null
+                    is_default: false
+                    expires: null
+                    allowed_actions: []
+                payment_failed:
+                  summary: payment_failed
+                  value:
+                    object: saved_payment_method
+                    result:
+                      code: payment_failed
+                      message: Your card has insufficient funds or has reached its limit. Try a different card.
+                      action: null
+                      redirect_url: null
+                      error:
+                        code: insufficient_funds
+                        gateway_code: insufficient_funds
+                        gateway_message: Your card has insufficient funds.
+                    id: null
+                    payment_method: stripe
+                    payment_method_title: Credit / Debit Card
+                    label: null
+                    type: null
+                    is_default: false
+                    expires: null
+                    allowed_actions: []
+        '400':
+          description: 'Bad request: `cocart_add_payment_method_unsupported`, `cocart_invalid_payment_method`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_add_payment_method_unsupported:
+                  summary: cocart_add_payment_method_unsupported
+                  value:
+                    code: cocart_add_payment_method_unsupported
+                    message: This payment method can only be saved at checkout, if at all.
+                    data:
+                      status: 400
+                cocart_invalid_payment_method:
+                  summary: cocart_invalid_payment_method
+                  value:
+                    code: cocart_invalid_payment_method
+                    message: Invalid payment method.
+                    data:
+                      status: 400
+        '401':
+          description: 'Not signed in: `cocart_rest_authentication_required`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_rest_authentication_required:
+                  summary: cocart_rest_authentication_required
+                  value:
+                    code: cocart_rest_authentication_required
+                    message: You need to be logged in to view your account.
+                    data:
+                      status: 401
+        '409':
+          description: 'Conflict: `cocart_payment_in_progress`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_payment_in_progress:
+                  summary: cocart_payment_in_progress
+                  value:
+                    code: cocart_payment_in_progress
+                    message: A payment method is already being added. Check your payment methods before trying again.
+                    data:
+                      status: 409
+        '429':
+          description: 'Too many requests: `cocart_rate_limit_exceeded`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_rate_limit_exceeded:
+                  summary: cocart_rate_limit_exceeded
+                  value:
+                    code: cocart_rate_limit_exceeded
+                    message: You cannot add a payment method so soon after the last one. Please wait 20 seconds.
+                    data:
+                      status: 429
+                      retry_after: 20
+        '500':
+          description: 'Server error: `cocart_payment_lock_unavailable`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_payment_lock_unavailable:
+                  summary: cocart_payment_lock_unavailable
+                  value:
+                    code: cocart_payment_lock_unavailable
+                    message: Payments can't be taken right now. Please try again later.
+                    data:
+                      status: 500
+  /my-account/payment-methods/{token_id}:
+    delete:
+      tags:
+      - my-account
+      summary: Delete a saved payment method
+      description: Deletes one of the customer's saved payment methods. Returns it, with `payment_method_deleted` in `result`. While a subscription has no other payment method to use, `delete` isn't in its `allowed_actions` and the request is `409 cocart_payment_method_cannot_be_deleted`; when there is another, the subscription moves to it and `result.message` says so. Needs the customer signed in (JWT or Basic Auth); signed out it is `401 cocart_rest_authentication_required`.
+      parameters:
+      - name: token_id
+        in: path
+        required: true
+        description: Unique identifier for the saved payment method.
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedPaymentMethodUpdate'
+              example:
+                object: saved_payment_method
+                result:
+                  code: payment_method_deleted
+                  message: Payment method deleted.
+                id: 42
+                payment_method: authorize_net_cim_credit_card
+                payment_method_title: Credit Card
+                label: Visa ending in 4242 (expires 12/30)
+                type: CC
+                is_default: false
+                expires: 12/2030
+                allowed_actions: []
+        '401':
+          description: 'Not signed in: `cocart_rest_authentication_required`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_rest_authentication_required:
+                  summary: cocart_rest_authentication_required
+                  value:
+                    code: cocart_rest_authentication_required
+                    message: You need to be logged in to view your account.
+                    data:
+                      status: 401
+        '404':
+          description: 'Not found: `cocart_payment_method_not_found`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_payment_method_not_found:
+                  summary: cocart_payment_method_not_found
+                  value:
+                    code: cocart_payment_method_not_found
+                    message: 'Payment method #… does not exist.'
+                    data:
+                      status: 404
+        '409':
+          description: 'Conflict: `cocart_payment_method_cannot_be_deleted`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_payment_method_cannot_be_deleted:
+                  summary: cocart_payment_method_cannot_be_deleted
+                  value:
+                    code: cocart_payment_method_cannot_be_deleted
+                    message: This payment method is in use, e.g. by a subscription. Add another payment method or choose a different default, then try again.
+                    data:
+                      status: 409
+  /my-account/payment-methods/{token_id}/default:
+    post:
+      tags:
+      - my-account
+      summary: Set the default payment method
+      description: Makes one of the customer's saved payment methods their default. Returns it, with `default_payment_method_set` in `result`, also when it already was. Needs the customer signed in (JWT or Basic Auth); signed out it is `401 cocart_rest_authentication_required`.
+      parameters:
+      - name: token_id
+        in: path
+        required: true
+        description: Unique identifier for the saved payment method.
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedPaymentMethodUpdate'
+              example:
+                object: saved_payment_method
+                result:
+                  code: default_payment_method_set
+                  message: Visa ending in 4242 (expires 12/30) is now your default payment method.
+                id: 42
+                payment_method: authorize_net_cim_credit_card
+                payment_method_title: Credit Card
+                label: Visa ending in 4242 (expires 12/30)
+                type: CC
+                is_default: true
+                expires: 12/2030
+                allowed_actions:
+                - delete
+        '401':
+          description: 'Not signed in: `cocart_rest_authentication_required`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_rest_authentication_required:
+                  summary: cocart_rest_authentication_required
+                  value:
+                    code: cocart_rest_authentication_required
+                    message: You need to be logged in to view your account.
+                    data:
+                      status: 401
+        '404':
+          description: 'Not found: `cocart_payment_method_not_found`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cocart_payment_method_not_found:
+                  summary: cocart_payment_method_not_found
+                  value:
+                    code: cocart_payment_method_not_found
+                    message: 'Payment method #… does not exist.'
+                    data:
+                      status: 404
   /my-account/orders:
     get:
       tags:
@@ -2572,6 +3051,8 @@ paths:
                     type: string
               required:
               - enabled
+            example:
+              enabled: true
       responses:
         '200':
           description: OK.
@@ -2793,6 +3274,9 @@ paths:
                     type: string
               required:
               - payment_method
+            example:
+              payment_method: stripe
+              token_id: 42
       responses:
         '200':
           description: OK.
@@ -2857,7 +3341,7 @@ paths:
                   amount: '1999'
                   detail: every month
                 payment:
-                  method: milo_fake_gateway
+                  method: milo_stripe
                   title: Visa ending in 4242 (expires 12/30)
                   auto_renew: true
                 customer:
@@ -5511,6 +5995,9 @@ components:
             reason:
               type: string
               description: The underlying plugin's own reason, when there is one.
+            retry_after:
+              type: integer
+              description: How many seconds to wait before trying again, with `cocart_rate_limit_exceeded`.
     Order:
       description: An order, like a receipt. The same document wherever an order is returned; a list row is a summary with the same paths, but a flat `total` in place of `totals`.
       type: object
@@ -5856,6 +6343,10 @@ components:
                         readOnly: true
                       save_payment:
                         description: Whether the customer can save the payment method for next time. Only for a logged-in customer.
+                        type: boolean
+                        readOnly: true
+                      add_payment_method:
+                        description: Whether the customer can save a payment method for it without an order, with `POST /my-account/payment-methods`. Only for a logged-in customer.
                         type: boolean
                         readOnly: true
                       refunds:
@@ -7184,6 +7675,10 @@ components:
                         description: Whether the customer can save the payment method for next time. Only for a logged-in customer.
                         type: boolean
                         readOnly: true
+                      add_payment_method:
+                        description: Whether the customer can save a payment method for it without an order, with `POST /my-account/payment-methods`. Only for a logged-in customer.
+                        type: boolean
+                        readOnly: true
                       refunds:
                         description: Whether it can refund.
                         type: boolean
@@ -7810,6 +8305,230 @@ components:
                     readOnly: true
               readOnly: true
           readOnly: true
+    SavedPaymentMethodAdded:
+      description: The payment method added, with what happened in `result`. When nothing was saved (`action_required`, `payment_pending` or `payment_failed`), `id`, `label`, `type` and `expires` are null.
+      type: object
+      properties:
+        object:
+          description: 'What this is: always "saved_payment_method".'
+          type: string
+          enum:
+          - saved_payment_method
+          readOnly: true
+        result:
+          description: What the request did. Only in responses to requests that change something.
+          type: object
+          properties:
+            code:
+              description: Result code to branch on, not translated.
+              type: string
+              enum:
+              - payment_method_added
+              - action_required
+              - payment_pending
+              - payment_failed
+              readOnly: true
+            message:
+              description: Message for the customer.
+              type: string
+              readOnly: true
+            action:
+              description: What the customer must do to finish the payment, e.g. confirm it with 3D Secure. Null when there is nothing to do.
+              type: object
+              properties:
+                type:
+                  description: Action type, set by the gateway integration, e.g. stripe_confirm_payment or gateway_redirect_required.
+                  type: string
+                  readOnly: true
+                data:
+                  description: What the action needs, set by the gateway integration, e.g. `redirect` or `client_secret`.
+                  type: object
+                  additionalProperties: true
+                  readOnly: true
+              readOnly: true
+              nullable: true
+            redirect_url:
+              description: Where to send the customer once the payment is done, e.g. the order-received page. Null when there is none.
+              type: string
+              format: uri
+              readOnly: true
+              nullable: true
+            error:
+              description: Why the payment failed. Null unless the code is payment_failed.
+              type: object
+              properties:
+                code:
+                  description: Stable reason, e.g. card_declined or insufficient_funds.
+                  type: string
+                  readOnly: true
+                gateway_code:
+                  description: The gateway's own code. Null when the gateway gave none.
+                  type: string
+                  readOnly: true
+                  nullable: true
+                gateway_message:
+                  description: The gateway's own message. Null when the gateway gave none.
+                  type: string
+                  readOnly: true
+                  nullable: true
+              readOnly: true
+              nullable: true
+          readOnly: true
+        id:
+          description: Token ID, to send as `token_id`. Null when adding one saved nothing yet.
+          type: integer
+          readOnly: true
+          nullable: true
+        payment_method:
+          description: ID of the payment method (gateway) it is for, to send as `payment_method`.
+          type: string
+          readOnly: true
+        payment_method_title:
+          description: Title of the payment method (gateway) for display. Null when it has none.
+          type: string
+          readOnly: true
+          nullable: true
+        label:
+          description: Label for display, e.g. "Visa ending in 4242". Null when adding one saved nothing yet.
+          type: string
+          readOnly: true
+          nullable: true
+        type:
+          description: Token type, e.g. CC. Null when adding one saved nothing yet.
+          type: string
+          readOnly: true
+          nullable: true
+        is_default:
+          description: Whether it is the customer's default.
+          type: boolean
+          readOnly: true
+        expires:
+          description: Expiry as MM/YYYY, or null when it has none.
+          type: string
+          readOnly: true
+          nullable: true
+        allowed_actions:
+          description: 'What the customer may do with it now: make it their default (`POST /my-account/payment-methods/{token_id}/default`) or delete it (`DELETE /my-account/payment-methods/{token_id}`), which isn''t allowed while a subscription needs it. An empty list when there are none.'
+          type: array
+          items:
+            type: string
+            enum:
+            - set_default
+            - delete
+          readOnly: true
+    SavedPaymentMethodUpdate:
+      description: A saved payment method, with what the request did in `result`.
+      type: object
+      properties:
+        object:
+          description: 'What this is: always "saved_payment_method".'
+          type: string
+          enum:
+          - saved_payment_method
+          readOnly: true
+        result:
+          description: What the request did. Only in responses to requests that change something.
+          type: object
+          properties:
+            code:
+              description: Result code to branch on, not translated.
+              type: string
+              readOnly: true
+            message:
+              description: Message for the customer.
+              type: string
+              readOnly: true
+          readOnly: true
+        id:
+          description: Token ID, to send as `token_id`.
+          type: integer
+          readOnly: true
+        payment_method:
+          description: ID of the payment method (gateway) it is for, to send as `payment_method`.
+          type: string
+          readOnly: true
+        payment_method_title:
+          description: Title of the payment method (gateway) for display. Null when it has none.
+          type: string
+          readOnly: true
+          nullable: true
+        label:
+          description: Label for display, e.g. "Visa ending in 4242".
+          type: string
+          readOnly: true
+        type:
+          description: Token type, e.g. CC.
+          type: string
+          readOnly: true
+        is_default:
+          description: Whether it is the customer's default.
+          type: boolean
+          readOnly: true
+        expires:
+          description: Expiry as MM/YYYY, or null when it has none.
+          type: string
+          readOnly: true
+          nullable: true
+        allowed_actions:
+          description: 'What the customer may do with it now: make it their default (`POST /my-account/payment-methods/{token_id}/default`) or delete it (`DELETE /my-account/payment-methods/{token_id}`), which isn''t allowed while a subscription needs it. An empty list when there are none.'
+          type: array
+          items:
+            type: string
+            enum:
+            - set_default
+            - delete
+          readOnly: true
+    SavedPaymentMethods:
+      description: The customer's saved payment methods, for every gateway. Empty when there are none.
+      type: array
+      items:
+        type: object
+        properties:
+          object:
+            description: 'What this is: always "saved_payment_method".'
+            type: string
+            enum:
+            - saved_payment_method
+            readOnly: true
+          id:
+            description: Token ID, to send as `token_id`.
+            type: integer
+            readOnly: true
+          payment_method:
+            description: ID of the payment method (gateway) it is for, to send as `payment_method`.
+            type: string
+            readOnly: true
+          payment_method_title:
+            description: Title of the payment method (gateway) for display. Null when it has none.
+            type: string
+            readOnly: true
+            nullable: true
+          label:
+            description: Label for display, e.g. "Visa ending in 4242".
+            type: string
+            readOnly: true
+          type:
+            description: Token type, e.g. CC.
+            type: string
+            readOnly: true
+          is_default:
+            description: Whether it is the customer's default.
+            type: boolean
+            readOnly: true
+          expires:
+            description: Expiry as MM/YYYY, or null when it has none.
+            type: string
+            readOnly: true
+            nullable: true
+          allowed_actions:
+            description: 'What the customer may do with it now: make it their default (`POST /my-account/payment-methods/{token_id}/default`) or delete it (`DELETE /my-account/payment-methods/{token_id}`), which isn''t allowed while a subscription needs it. An empty list when there are none.'
+            type: array
+            items:
+              type: string
+              enum:
+              - set_default
+              - delete
+            readOnly: true
     Subscription:
       description: A subscription, like a receipt, the same for WooCommerce Subscriptions and Milo Subscriptions.
       type: object

@@ -495,7 +495,7 @@ paths:
       - name: currency
         in: query
         required: false
-        description: Currency code for the order (e.g., USD, EUR, GBP). If not provided, the store default currency will be used.
+        description: Currency code for the order, in any case. Only the store's currency is accepted, unless a plugin adds others with the `cocart_available_currencies` filter; any other is `400 cocart_invalid_currency`. The store's currency is used when not sent.
         schema:
           type: string
       - name: formatted
@@ -705,7 +705,7 @@ paths:
                   description: Shipping method ID.
                   type: string
                 currency:
-                  description: Currency code for the order (e.g., USD, EUR, GBP). If not provided, the store default currency will be used.
+                  description: Currency code for the order, in any case. Only the store's currency is accepted, unless a plugin adds others with the `cocart_available_currencies` filter; any other is `400 cocart_invalid_currency`. The store's currency is used when not sent.
                   type: string
                 coupon_code:
                   description: Coupon code to apply to the cart, or to remove with `coupon_action`.
@@ -725,6 +725,25 @@ paths:
                   description: Hide the URLs for each item in the cart for the featured product image if set to false.
                   default: true
                   type: boolean
+            example:
+              billing_address:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
+                email: jo@example.com
+                phone: 01 23 45 67 89
+              shipping_address:
+                first_name: Jo
+                last_name: Martin
+                address_1: 1 Rue de Rivoli
+                city: Paris
+                postcode: '75001'
+                country: FR
+              shipping_method: flat_rate:1
+              payment_method: stripe
       responses:
         '200':
           description: OK.
@@ -1015,7 +1034,7 @@ paths:
                   description: Shipping method ID.
                   type: string
                 currency:
-                  description: Currency code for the order (e.g., USD, EUR, GBP). If not provided, the store default currency will be used.
+                  description: Currency code for the order, in any case. Only the store's currency is accepted, unless a plugin adds others with the `cocart_available_currencies` filter; any other is `400 cocart_invalid_currency`. The store's currency is used when not sent.
                   type: string
                 coupon_code:
                   description: Coupon code to apply to the cart, or to remove with `coupon_action`.
@@ -1035,6 +1054,9 @@ paths:
                   description: Hide the URLs for each item in the cart for the featured product image if set to false.
                   default: true
                   type: boolean
+            example:
+              coupon_code: summer10
+              coupon_action: apply
       responses:
         '200':
           description: OK.
@@ -1157,10 +1179,10 @@ paths:
                   description: Shipping method ID.
                   type: string
                 currency:
-                  description: Currency code for the order (e.g., USD, EUR, GBP). If not provided, the store default currency will be used.
+                  description: Currency code for the order, in any case. Only the store's currency is accepted, unless a plugin adds others with the `cocart_available_currencies` filter; any other is `400 cocart_invalid_currency`. The store's currency is used when not sent.
                   type: string
                 payment_data:
-                  description: Data to pass through to the payment method.
+                  description: 'The payment, as the data the gateway reads: the card from the gateway''s own SDK, or a saved card under `wc-{payment_method}-payment-token`. The keys differ for each gateway: see the examples. Not needed for gateways that take the payment off-site or offline.'
                   type: array
                   items:
                     type: object
@@ -1195,6 +1217,59 @@ paths:
                   type: array
                   items:
                     type: string
+            examples:
+              authorize_net_cim:
+                summary: WooCommerce Authorize.Net (CIM), with Accept.js
+                description: '`wc-authorize-net-cim-credit-card-payment-nonce` is `opaqueData.dataValue` and `wc-authorize-net-cim-credit-card-payment-descriptor` is `opaqueData.dataDescriptor`, from Authorize.Net''s `Accept.dispatchData()`, run in the customer''s browser with the store''s API Login ID and Public Client Key. The nonce stands in for the card, works once and is valid for 15 minutes. It is not a WordPress nonce, which CoCart doesn''t need. The other fields come from your card form.'
+                value:
+                  payment_method: authorize_net_cim_credit_card
+                  payment_data:
+                  - key: wc-authorize-net-cim-credit-card-payment-nonce
+                    value: eyJjb2RlIjoi...
+                  - key: wc-authorize-net-cim-credit-card-payment-descriptor
+                    value: COMMON.ACCEPT.INAPP.PAYMENT
+                  - key: wc-authorize-net-cim-credit-card-last-four
+                    value: '4242'
+                  - key: wc-authorize-net-cim-credit-card-card-type
+                    value: visa
+                  - key: wc-authorize-net-cim-credit-card-expiry
+                    value: 12/30
+              easy_payment_authorize_net:
+                summary: Payment Gateway for Authorize.net for WooCommerce, with Accept.js
+                description: '`easyauthnet_authorizenet_token` is the payment nonce: `opaqueData.dataValue` from Authorize.Net''s `Accept.dispatchData()`, run in the customer''s browser with the store''s API Login ID and Public Client Key. The nonce stands in for the card, works once and is valid for 15 minutes. It is not a WordPress nonce, which CoCart doesn''t need. The other fields come from your card form.'
+                value:
+                  payment_method: easyauthnet_authorizenet
+                  payment_data:
+                  - key: easyauthnet_authorizenet_token
+                    value: eyJjb2RlIjoi...
+                  - key: easyauthnet_authorizenet_card_last4
+                    value: '4242'
+                  - key: easyauthnet_authorizenet_card_type
+                    value: visa
+                  - key: easyauthnet_authorizenet_card_expiry
+                    value: 12/30
+              stripe:
+                summary: WooCommerce Stripe Gateway
+                value:
+                  payment_method: stripe
+                  payment_data:
+                  - key: wc-stripe-payment-method
+                    value: pm_...
+              woopayments:
+                summary: WooPayments
+                value:
+                  payment_method: woocommerce_payments
+                  payment_data:
+                  - key: wcpay-payment-method
+                    value: pm_...
+              saved_card:
+                summary: A saved card (WooCommerce Stripe Gateway)
+                description: 'The customer''s saved card, by its `id` from `GET /my-account/payment-methods`, under `wc-{payment_method}-payment-token`. The customer must be signed in, and the order theirs: otherwise the result is `payment_failed`.'
+                value:
+                  payment_method: stripe
+                  payment_data:
+                  - key: wc-stripe-payment-token
+                    value: '42'
       responses:
         '200':
           description: OK.
@@ -1297,22 +1372,23 @@ paths:
                   amount: '2000'
                   detail: null
                 payment:
-                  method: cocart_plus_fake_gateway
-                  title: ''
+                  method: stripe
+                  title: Credit / Debit Card
                   needs_payment: true
                   date_paid: null
                   available_methods:
-                  - id: cocart_plus_fake_gateway
-                    title: ''
+                  - id: stripe
+                    title: Credit / Debit Card
                     description: ''
                     order_button_text: null
-                    has_fields: false
+                    has_fields: true
                     test_mode: false
                     supports:
-                      tokenization: false
-                      save_payment: false
-                      refunds: false
-                      subscriptions: false
+                      tokenization: true
+                      save_payment: true
+                      add_payment_method: true
+                      refunds: true
+                      subscriptions: true
                     restricted_to_shipping_methods: []
                     saved_tokens: []
                 customer:
@@ -1360,7 +1436,7 @@ paths:
                     points_earned: 0
                     points_redeemed: 0
         '400':
-          description: 'Bad request: `cocart_account_creation_failed`, `cocart_coupon_email_restricted`, `cocart_coupon_usage_limit`, `cocart_customer_error`, `cocart_field_required`, `cocart_insufficient_stock`, `cocart_invalid_address_fields`, `cocart_invalid_coupon`, `cocart_invalid_currency`, `cocart_invalid_email`, `cocart_invalid_payment_method`, `cocart_invalid_phone_number`, `cocart_invalid_shipping_method`, `cocart_no_shipping_method`, `cocart_payment_method_disabled`, `cocart_payment_method_no_subscription_support`, `cocart_payment_method_not_available`, `cocart_payment_method_required`, `cocart_product_not_exists`, `cocart_product_not_purchasable`, `cocart_product_out_of_stock`.'
+          description: 'Bad request: `cocart_account_creation_failed`, `cocart_coupon_email_restricted`, `cocart_coupon_usage_limit`, `cocart_customer_error`, `cocart_field_required`, `cocart_gift_recipient_removed`, `cocart_insufficient_stock`, `cocart_invalid_address_fields`, `cocart_invalid_coupon`, `cocart_invalid_currency`, `cocart_invalid_email`, `cocart_invalid_payment_method`, `cocart_invalid_phone_number`, `cocart_invalid_shipping_method`, `cocart_no_shipping_method`, `cocart_payment_method_disabled`, `cocart_payment_method_no_subscription_support`, `cocart_payment_method_not_available`, `cocart_payment_method_required`, `cocart_product_not_exists`, `cocart_product_not_purchasable`, `cocart_product_out_of_stock`.'
           content:
             application/json:
               schema:
@@ -1405,6 +1481,13 @@ paths:
                       fields:
                         billing.city: Billing Town / City is a required field.
                         billing.email: Billing Email address is a required field.
+                      status: 400
+                cocart_gift_recipient_removed:
+                  summary: cocart_gift_recipient_removed
+                  value:
+                    code: cocart_gift_recipient_removed
+                    message: 'These products can no longer be bought as a gift, so their gift recipient has been removed: Coffee Subscription. Check the cart and place the order again.'
+                    data:
                       status: 400
                 cocart_insufficient_stock:
                   summary: cocart_insufficient_stock
@@ -1743,6 +1826,7 @@ paths:
                 supports:
                   tokenization: false
                   save_payment: false
+                  add_payment_method: false
                   refunds: false
                   subscriptions: false
                 restricted_to_shipping_methods: []
@@ -1756,22 +1840,24 @@ paths:
                 supports:
                   tokenization: false
                   save_payment: false
+                  add_payment_method: false
                   refunds: false
                   subscriptions: false
                 restricted_to_shipping_methods:
                 - local_pickup
                 saved_tokens: []
-              - id: cocart_plus_fake_gateway
-                title: ''
+              - id: stripe
+                title: Credit / Debit Card
                 description: ''
                 order_button_text: null
-                has_fields: false
+                has_fields: true
                 test_mode: false
                 supports:
                   tokenization: true
                   save_payment: true
-                  refunds: false
-                  subscriptions: false
+                  add_payment_method: true
+                  refunds: true
+                  subscriptions: true
                 restricted_to_shipping_methods: []
                 saved_tokens: []
         '401':
@@ -2000,7 +2086,7 @@ paths:
                   description: Payment method ID.
                   type: string
                 payment_data:
-                  description: Data to pass through to the payment method.
+                  description: 'The payment, as the data the gateway reads: the card from the gateway''s own SDK, or a saved card under `wc-{payment_method}-payment-token`. The keys differ for each gateway: see the examples. Not needed for gateways that take the payment off-site or offline.'
                   type: array
                   items:
                     type: object
@@ -2024,6 +2110,64 @@ paths:
               required:
               - order_key
               - payment_method
+            examples:
+              authorize_net_cim:
+                summary: WooCommerce Authorize.Net (CIM), with Accept.js
+                description: '`wc-authorize-net-cim-credit-card-payment-nonce` is `opaqueData.dataValue` and `wc-authorize-net-cim-credit-card-payment-descriptor` is `opaqueData.dataDescriptor`, from Authorize.Net''s `Accept.dispatchData()`, run in the customer''s browser with the store''s API Login ID and Public Client Key. The nonce stands in for the card, works once and is valid for 15 minutes. It is not a WordPress nonce, which CoCart doesn''t need. The other fields come from your card form.'
+                value:
+                  order_key: wc_order_AbCdEfGhIjKlM
+                  payment_method: authorize_net_cim_credit_card
+                  payment_data:
+                  - key: wc-authorize-net-cim-credit-card-payment-nonce
+                    value: eyJjb2RlIjoi...
+                  - key: wc-authorize-net-cim-credit-card-payment-descriptor
+                    value: COMMON.ACCEPT.INAPP.PAYMENT
+                  - key: wc-authorize-net-cim-credit-card-last-four
+                    value: '4242'
+                  - key: wc-authorize-net-cim-credit-card-card-type
+                    value: visa
+                  - key: wc-authorize-net-cim-credit-card-expiry
+                    value: 12/30
+              easy_payment_authorize_net:
+                summary: Payment Gateway for Authorize.net for WooCommerce, with Accept.js
+                description: '`easyauthnet_authorizenet_token` is the payment nonce: `opaqueData.dataValue` from Authorize.Net''s `Accept.dispatchData()`, run in the customer''s browser with the store''s API Login ID and Public Client Key. The nonce stands in for the card, works once and is valid for 15 minutes. It is not a WordPress nonce, which CoCart doesn''t need. The other fields come from your card form.'
+                value:
+                  order_key: wc_order_AbCdEfGhIjKlM
+                  payment_method: easyauthnet_authorizenet
+                  payment_data:
+                  - key: easyauthnet_authorizenet_token
+                    value: eyJjb2RlIjoi...
+                  - key: easyauthnet_authorizenet_card_last4
+                    value: '4242'
+                  - key: easyauthnet_authorizenet_card_type
+                    value: visa
+                  - key: easyauthnet_authorizenet_card_expiry
+                    value: 12/30
+              stripe:
+                summary: WooCommerce Stripe Gateway
+                value:
+                  order_key: wc_order_AbCdEfGhIjKlM
+                  payment_method: stripe
+                  payment_data:
+                  - key: wc-stripe-payment-method
+                    value: pm_...
+              woopayments:
+                summary: WooPayments
+                value:
+                  order_key: wc_order_AbCdEfGhIjKlM
+                  payment_method: woocommerce_payments
+                  payment_data:
+                  - key: wcpay-payment-method
+                    value: pm_...
+              saved_card:
+                summary: A saved card (WooCommerce Stripe Gateway)
+                description: 'The customer''s saved card, by its `id` from `GET /my-account/payment-methods`, under `wc-{payment_method}-payment-token`. The customer must be signed in, and the order theirs: otherwise the result is `payment_failed`.'
+                value:
+                  order_key: wc_order_AbCdEfGhIjKlM
+                  payment_method: stripe
+                  payment_data:
+                  - key: wc-stripe-payment-token
+                    value: '42'
       responses:
         '200':
           description: OK.
@@ -2089,22 +2233,23 @@ paths:
                   amount: '1000'
                   detail: null
                 payment:
-                  method: cocart_plus_fake_gateway
-                  title: ''
+                  method: stripe
+                  title: Credit / Debit Card
                   needs_payment: true
                   date_paid: null
                   available_methods:
-                  - id: cocart_plus_fake_gateway
-                    title: ''
+                  - id: stripe
+                    title: Credit / Debit Card
                     description: ''
                     order_button_text: null
-                    has_fields: false
+                    has_fields: true
                     test_mode: false
                     supports:
-                      tokenization: false
+                      tokenization: true
                       save_payment: false
-                      refunds: false
-                      subscriptions: false
+                      add_payment_method: false
+                      refunds: true
+                      subscriptions: true
                     restricted_to_shipping_methods: []
                     saved_tokens: []
                 customer:
@@ -2283,6 +2428,12 @@ paths:
                     type: string
               required:
               - order_key
+            example:
+              order_key: wc_order_AbCdEfGhIjKlM
+              return_params:
+                payment_intent: pi_...
+                payment_intent_client_secret: pi_..._secret_...
+                redirect_status: succeeded
       responses:
         '200':
           description: OK.
@@ -2344,22 +2495,23 @@ paths:
                   amount: '1000'
                   detail: null
                 payment:
-                  method: cocart_plus_fake_gateway
-                  title: ''
+                  method: stripe
+                  title: Credit / Debit Card
                   needs_payment: true
                   date_paid: null
                   available_methods:
-                  - id: cocart_plus_fake_gateway
-                    title: ''
+                  - id: stripe
+                    title: Credit / Debit Card
                     description: ''
                     order_button_text: null
-                    has_fields: false
+                    has_fields: true
                     test_mode: false
                     supports:
-                      tokenization: false
+                      tokenization: true
                       save_payment: false
-                      refunds: false
-                      subscriptions: false
+                      add_payment_method: false
+                      refunds: true
+                      subscriptions: true
                     restricted_to_shipping_methods: []
                     saved_tokens: []
                 customer:
@@ -4909,6 +5061,10 @@ components:
                         description: Whether the customer can save the payment method for next time. Only for a logged-in customer.
                         type: boolean
                         readOnly: true
+                      add_payment_method:
+                        description: Whether the customer can save a payment method for it without an order, with `POST /my-account/payment-methods`. Only for a logged-in customer.
+                        type: boolean
+                        readOnly: true
                       refunds:
                         description: Whether it can refund.
                         type: boolean
@@ -5941,6 +6097,10 @@ components:
                         description: Whether the customer can save the payment method for next time. Only for a logged-in customer.
                         type: boolean
                         readOnly: true
+                      add_payment_method:
+                        description: Whether the customer can save a payment method for it without an order, with `POST /my-account/payment-methods`. Only for a logged-in customer.
+                        type: boolean
+                        readOnly: true
                       refunds:
                         description: Whether it can refund.
                         type: boolean
@@ -6620,6 +6780,10 @@ components:
                 readOnly: true
               save_payment:
                 description: Whether the customer can save the payment method for next time. Only for a logged-in customer.
+                type: boolean
+                readOnly: true
+              add_payment_method:
+                description: Whether the customer can save a payment method for it without an order, with `POST /my-account/payment-methods`. Only for a logged-in customer.
                 type: boolean
                 readOnly: true
               refunds:

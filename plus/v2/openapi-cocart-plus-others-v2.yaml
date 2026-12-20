@@ -73,6 +73,10 @@ paths:
                   type: array
                   items:
                     type: string
+            example:
+              email: jo@example.com
+              requested_username: jo.martin
+              requested_password: a long and unusual passphrase
       responses:
         '201':
           description: The account was created.
@@ -225,6 +229,13 @@ paths:
                 additional_details:
                   description: Additional details about the withdrawal. Required when only withdrawing specific items.
                   type: string
+            example:
+              first_name: Jo
+              last_name: Martin
+              email: jo@example.com
+              email_confirmation: jo@example.com
+              order_number: '1234'
+              withdrawal_type: full_order
       responses:
         '200':
           description: OK.
@@ -419,6 +430,17 @@ paths:
                     - path
               required:
               - requests
+            example:
+              requests:
+              - method: POST
+                path: /cocart/v2/cart/add-item
+                body:
+                  id: '28'
+                  quantity: '2'
+              - method: POST
+                path: /cocart/v2/cart/apply-coupon
+                body:
+                  code: summer10
       responses:
         '200':
           description: OK.

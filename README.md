@@ -62,10 +62,10 @@ Reflects CoCart Plus **v2.0.0** (In development).
 
 | File | Description | Endpoints |
 |------|-------------|-----------|
-| [Collection](plus/v2/openapi-cocart-plus-v2-collection.yaml) | All Plus v2 endpoints (excluding checkout) | 30 paths |
+| [Collection](plus/v2/openapi-cocart-plus-v2-collection.yaml) | All Plus v2 endpoints (excluding checkout) | 33 paths |
 | [Cart](plus/v2/openapi-cocart-plus-cart-v2.yaml) | Cart operations — mini cart, coupons, fees, remove all items, set shipping method | 9 paths |
 | [Products](plus/v2/openapi-cocart-plus-products-v2.yaml) | Product Shipping Calculation | 1 path |
-| [My Account](plus/v2/openapi-cocart-plus-my-account-v2.yaml) | My account - customer dashboard, address, orders, downloads, subscriptions (list, view, suspend, cancel, reactivate, auto-renew, payment method, resubscribe), email verification | 17 paths |
+| [My Account](plus/v2/openapi-cocart-plus-my-account-v2.yaml) | My account - customer dashboard, address, orders, downloads, saved payment methods (list, add, delete, set default), subscriptions (list, view, suspend, cancel, reactivate, auto-renew, payment method, resubscribe), email verification | 20 paths |
 | [Others](plus/v2/openapi-cocart-plus-others-v2.yaml) | Customer registration, Order withdrawal, Batch requests | 3 paths |
 | [Checkout](plus/v2/openapi-cocart-plus-checkout-v2.yaml) | Checkout - process orders, process payments, confirm payments after an off-site step (3D Secure, redirect gateways), find how a checkout ended | 9 paths |
 

@@ -19,11 +19,12 @@
 * Orders and subscriptions give `allowed_actions`, a list of what the customer may do now (`pay` and `cancel` for an order; `suspend`, `reactivate`, `cancel`, `resubscribe`, `change_payment_method` and `auto_renew` for a subscription).
 * Orders: each item gives `details`, a list of `{label, value}` to print under it. `downloads` and `parent_order` sit on the order itself, and shipping lines give `title`, `total` and `tax`.
 * Order and subscription summaries, and the orders listed in a subscription's `related.orders`, give a flat `total`. The customer gives `recent_orders`, a list of their latest orders. Payment methods and both downloads routes return the list itself.
-* Payments: placing an order or paying for one documents every outcome, including 3D Secure, redirects, pending and failed payments.
+* Payments: placing an order or paying for one documents every outcome, including 3D Secure, redirects, pending and failed payments. Both have request examples of `payment_data` for WooCommerce Authorize.Net, Payment Gateway for Authorize.net for WooCommerce, WooCommerce Stripe Gateway and WooPayments, and for paying with a saved card.
 * Routes include:
   * Confirming a payment after an off-site step.
   * Checking how a checkout ended if the response was lost.
   * Changing a subscription's payment method.
+  * Listing, adding, deleting and choosing the default of a customer's saved payment methods. `supports.add_payment_method` on a payment method says whether one can be added without an order.
   * Downloads for an order.
   * Batch requests.
 * Every route lists the errors it can return, with examples.

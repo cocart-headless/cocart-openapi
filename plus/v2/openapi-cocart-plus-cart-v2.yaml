@@ -545,6 +545,8 @@ paths:
                   format: email
               required:
               - code
+            example:
+              code: summer10
       responses:
         '200':
           description: OK.
@@ -925,6 +927,10 @@ paths:
               required:
               - name
               - amount
+            example:
+              name: Gift wrapping
+              amount: '5.00'
+              taxable: false
       responses:
         '200':
           description: OK.
@@ -1386,6 +1392,9 @@ paths:
                   type: string
               required:
               - rate_id
+            example:
+              package_id: '0'
+              rate_id: flat_rate:1
       responses:
         '200':
           description: OK.
